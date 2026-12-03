@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,6 +21,7 @@ class FileServer:
         self.content_types: dict[str, str] = {}     # 個別檔案的 Content-Type（預設 application/octet-stream）
         self.max_conns: int | None = None    # 模擬限制同時連線數的伺服器：超過就回 503
         self.require_range = False           # 模擬只接受 Range 請求的 CDN（例如 Bilibili）：沒有 Range 就回 567
+        self.refuse: set[str] = set()        # 模擬只讓瀏覽器下載的網站：這些路徑一律回 403
         self.active = 0
         self.requests: list[tuple[str, str | None]] = []
         self.lock = threading.Lock()
@@ -39,6 +41,14 @@ class FileServer:
                     fs.active += 1
                     over = fs.max_conns is not None and fs.active > fs.max_conns
                 try:
+                    if name in fs.refuse:
+                        body = b"Are you a bot or using download tools?"
+                        self.send_response(403)
+                        self.send_header("Content-Type", "text/plain")
+                        self.send_header("Content-Length", str(len(body)))
+                        self.end_headers()
+                        self.wfile.write(body)
+                        return
                     if fs.require_range and not rng:
                         self.send_response(567)
                         self.send_header("Content-Length", "0")
@@ -116,6 +126,14 @@ def _no_quarantine_records(monkeypatch):
     測試中的下載不必寫進開發者的資料庫（tests/test_macos.py 另外測試這個功能）。"""
     from divebird.engine import manager
     monkeypatch.setattr(manager, "mark_quarantine", lambda *args, **kwargs: False)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_home(tmp_path_factory, monkeypatch):
+    """macOS：設定與下載清單放在 ~/Library/Application Support/Divebird。只設定 APPDATA／XDG_CONFIG_HOME
+    （Windows／Linux 的做法）擋不住，測試會讀寫開發者真正的設定與下載清單，所以每個測試都先把 HOME 指到暫存資料夾。"""
+    if sys.platform == "darwin":
+        monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))
 
 
 @pytest.fixture
