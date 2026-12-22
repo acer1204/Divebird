@@ -33,7 +33,29 @@ VENV_PY = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/py
 API_PORT = 17891
 
 GRID_CLIPS = ("ocean-wave", "city-night", "forest-walk", "promo")
+# 模擬 TikTok：影片以 blob 串流播放，看不出影片檔網址；同時預先載入其他影片的檔案
+_BLOB_PLAYERS = """<script>
+  for (const v of document.querySelectorAll('video')) {
+    v.src = URL.createObjectURL(new MediaSource());
+    fetch('/media/' + v.dataset.file + '.mp4').then(r => r.arrayBuffer());
+    if (v.dataset.playing) v.play().catch(() => {});
+  }
+</script>"""
 PAGES = {
+    "/cinema.html": """<!doctype html><meta charset=utf-8><title>TikTok 放大檢視（模擬）</title>
+<body style="font-family:sans-serif;background:#111;color:#eee;margin:20px">
+<p>網址是這部影片自己的頁面；左右兩部是預先載入的上一部、下一部（暫停中）</p>
+<div style="display:flex;gap:12px;align-items:center">
+  <video id=prev data-file=ocean-wave muted width=240 height=180 style="background:#000"></video>
+  <video id=cur data-file=city-night data-playing=1 muted width=420 height=320 style="background:#000"></video>
+  <video id=next data-file=forest-walk muted width=240 height=180 style="background:#000"></video>
+</div>""" + _BLOB_PLAYERS + "</body>",
+    "/tag.html": """<!doctype html><meta charset=utf-8><title>#跳舞 標籤頁（模擬）</title>
+<body style="font-family:sans-serif;background:#111;color:#eee;margin:20px">
+<div style="display:flex;gap:12px">
+  <a href="/clip/one"><video id=t1 data-file=ocean-wave data-playing=1 muted width=300 height=200></video></a>
+  <a href="/clip/two"><video id=t2 data-file=city-night data-playing=1 muted width=300 height=200></video></a>
+</div>""" + _BLOB_PLAYERS + "</body>",
     "/grid.html": """<!doctype html><meta charset=utf-8><title>Dance Videos, Download The BEST Free Stock Video Footage</title>
 <body style="font-family:sans-serif;background:#f1f5f9;margin:40px">
 <h2>影片牆（模擬 Pexels 搜尋結果：每張卡片都是自己的影片檔，另有一部廣告）</h2>
@@ -373,6 +395,51 @@ def main():
         print("  影片牆偵測到的影音：", sniffed)
         results["影片牆：只下載指著的那部"] = (sniffed >= 4 and wait_file(target)
                                         and sha(target) == sha(work / "site/media/city-night.mp4"))
+
+        # ---------------- 3c. 類似 TikTok：blob 串流、預先載入多部影片，網址是影音網站的單一影片頁
+        # 本機網址 yt-dlp 不認得：把擴充功能的判斷換成「/cinema.html、/clip/ 是單一影片頁」，只測懸浮按鈕的邏輯
+        sw.evaluate("() => { self.pageInfo = async (url) => ({ singleVideo: /\\/cinema\\.html|\\/clip\\//.test(url) }); }")
+
+        def task_urls():
+            path = cfg_dir / "tasks.json"
+            return [t["url"] for t in json.loads(path.read_text(encoding="utf-8"))] if path.exists() else []
+
+        def click_download(pg, selector):
+            box = pg.locator(selector).bounding_box()
+            pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            pg.wait_for_timeout(600)
+            pg.mouse.click(box["x"] + box["width"] - 60, box["y"] + 28)
+            pg.wait_for_timeout(2000)
+
+        def wait_task(url, timeout=10):
+            deadline = time.time() + timeout
+            while time.time() < deadline:
+                if url in task_urls():
+                    return True
+                time.sleep(0.3)
+            return False
+
+        page4 = ctx.new_page()
+        page4.goto(site.url("/cinema.html"))
+        page4.wait_for_timeout(2500)
+        before = len(task_urls())
+        click_download(page4, "#prev")                 # 預先載入的上一部：不是主要影片，不可把網頁網址當成它
+        prev_ok = site.url("/cinema.html") not in task_urls()[before:]
+        page4.mouse.click(5, 5)                          # 關閉可能出現的選單
+        page4.wait_for_timeout(400)
+        click_download(page4, "#cur")                    # 正在播的這部：交給 yt-dlp 解析這個網址
+        page4.screenshot(path=str(OUT / "5-cinema.png"))
+        cur_ok = wait_task(site.url("/cinema.html"))
+        print("  放大檢視：上一部未誤用網頁網址", prev_ok, "｜正在播的這部交給 yt-dlp", cur_ok)
+        results["類似 TikTok 放大檢視：正在播的這部用網頁網址"] = prev_ok and cur_ok
+
+        page5 = ctx.new_page()
+        page5.goto(site.url("/tag.html"))
+        page5.wait_for_timeout(2500)
+        click_download(page5, "#t2")
+        card_ok = wait_task(site.url("/clip/two")) and site.url("/clip/one") not in task_urls()
+        print("  標籤頁：縮圖交給自己的影片頁", card_ok)
+        results["類似 TikTok 標籤頁：縮圖用自己的影片頁"] = card_ok
 
         # ---------------- 4. AI 透過 MCP 下載瀏覽器偵測到的影音（擴充功能補上 Cookie 與 Referer 送出）
         results["AI 透過 MCP 下載瀏覽器偵測到的影音"] = mcp_browser_media(cfg_dir, work)

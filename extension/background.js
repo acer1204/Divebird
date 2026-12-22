@@ -214,6 +214,29 @@ async function ping() {
   return ok;
 }
 
+// 網址是不是影音網站的單一影片頁（例如 TikTok 的 /@用戶/video/編號）：由 Divebird 依 yt-dlp 的解析器判斷
+const pageInfoCache = new Map();
+
+async function pageInfo(url) {
+  if (!/^https?:/i.test(url)) return { singleVideo: false };
+  if (pageInfoCache.has(url)) return pageInfoCache.get(url);
+  let info = { singleVideo: false };
+  try {
+    const r = await fetch(`${await apiBase()}/api/page?url=${encodeURIComponent(url)}`, {
+      signal: AbortSignal.timeout(2000),
+    });
+    if (r.ok) {
+      const j = await r.json();
+      info = { singleVideo: j.single_video === true, site: j.site || "" };
+      pageInfoCache.set(url, info);
+      if (pageInfoCache.size > 300) pageInfoCache.delete(pageInfoCache.keys().next().value);
+    }
+  } catch {
+    /* Divebird 沒在執行或是舊版：照原本的方式處理 */
+  }
+  return info;
+}
+
 async function collectCookies(urls) {
   const seen = new Map();
   for (const u of urls) {
@@ -292,6 +315,8 @@ async function sendToApp(item, tab) {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     switch (msg && msg.type) {
+      case "pageInfo":
+        return pageInfo(String(msg.url || ""));
       case "getMedia": {
         const tabId = msg.tabId ?? sender.tab?.id;
         const tab = tabId != null ? await chrome.tabs.get(tabId).catch(() => null) : null;

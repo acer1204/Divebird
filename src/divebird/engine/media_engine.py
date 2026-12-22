@@ -74,6 +74,24 @@ def is_media_site(url: str) -> bool:
         return False
 
 
+def single_video_site(url: str) -> str:
+    """網址是影音網站的「單一影片頁」時回傳網站名稱（例如 TikTok 的 /@用戶/video/編號），否則回傳空字串。
+
+    標籤頁、頻道、播放清單等影片清單頁不算：yt-dlp 的解析器會標明它回傳的是單一影片還是清單。
+    懸浮按鈕用來判斷：交給 yt-dlp 解析這個網址，拿到的就是畫面上這部影片。
+    """
+    if not url.lower().startswith(("http://", "https://")):
+        return ""
+    path = url.split("?", 1)[0].split("#", 1)[0].lower()
+    if path.endswith(PLAIN_FILE_EXTS) or path.endswith(MANIFEST_EXTS):
+        return ""
+    try:
+        ie = next((ie for ie in _site_extractors() if ie.suitable(url)), None)
+        return ie.ie_key() if ie is not None and getattr(ie, "_RETURN_TYPE", None) == "video" else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def is_manifest_url(url: str) -> bool:
     path = url.split("?", 1)[0].split("#", 1)[0].lower()
     return path.endswith(MANIFEST_EXTS)

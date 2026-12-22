@@ -15,7 +15,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, Callable
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from . import __version__
 from .config import APP_NAME
@@ -149,6 +149,13 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/api/media/requests":
             mcp = self.api.mcp
             self._send(200, {"ok": True, "requests": mcp.browser_requests() if mcp else []})
+        elif path == "/api/page":
+            # 懸浮按鈕：這個網址是不是影音網站的單一影片頁（交給 yt-dlp 解析就是那部影片）
+            from .engine.media_engine import single_video_site
+
+            url = (parse_qs(urlsplit(self.path).query).get("url") or [""])[0]
+            site = single_video_site(url[:4000])
+            self._send(200, {"ok": True, "single_video": bool(site), "site": site or None})
         else:
             self._send(404, {"ok": False, "error": "not found"})
 

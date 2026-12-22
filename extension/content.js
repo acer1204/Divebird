@@ -302,15 +302,54 @@
     return (s || "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
   }
 
+  // 影片所在的卡片連結（影片牆、搜尋結果、標籤頁）：連結只包住這部影片時才算
+  function videoCard(v) {
+    const card = v.closest("a[href]");
+    if (!card || !/^https?:/i.test(card.href)) return null;
+    const vr = v.getBoundingClientRect();
+    const cr = card.getBoundingClientRect();
+    return cr.width * cr.height > 4 * Math.max(vr.width * vr.height, 1) ? null : card;
+  }
+
+  // 畫面上的主要影片：正在播放的優先，其次是露出面積最大的
+  function mainVideo() {
+    let best = null;
+    let bestScore = 0;
+    for (const v of collectVideos()) {
+      if (!usable(v)) continue;
+      const r = v.getBoundingClientRect();
+      const w = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
+      const h = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+      const score = Math.max(w, 0) * Math.max(h, 0) * (v.paused ? 1 : 1000);
+      if (score > bestScore) {
+        best = v;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  // 這部影片自己的頁面，而且是影音網站的單一影片頁（例如 TikTok 放大檢視時網址變成 /@用戶/video/編號）：
+  // 交給 yt-dlp 解析就是這部影片，不必從網頁載入過的一堆串流裡猜。依序看影片的卡片連結、
+  // 目前的網址（只在這部是畫面上的主要影片時：其他的可能是預先載入的上一部、下一部）
+  async function singleVideoPage(v) {
+    const urls = [];
+    const card = videoCard(v);
+    if (card) urls.push(card.href);
+    if (v === mainVideo()) urls.push(location.href);
+    for (const url of urls) {
+      const info = (await safeSend({ type: "pageInfo", url })) || {};
+      if (info.singleVideo) return url;
+    }
+    return "";
+  }
+
   // 這部影片自己的名稱：一頁有很多影片（搜尋結果、影片牆）時不能都用網頁標題
   function videoName(v) {
     const own = cleanName(v.getAttribute("title") || v.getAttribute("aria-label"));
     if (own) return own;
-    const card = v.closest("a[href]");
+    const card = videoCard(v);
     if (!card) return "";
-    const vr = v.getBoundingClientRect();
-    const cr = card.getBoundingClientRect();
-    if (cr.width * cr.height > 4 * Math.max(vr.width * vr.height, 1)) return ""; // 不是影片自己的卡片
     const img = card.querySelector("img[alt]");
     const text = cleanName(card.textContent);
     const named = cleanName(card.title || card.getAttribute("aria-label") || (img && img.alt) || (text.length <= 100 ? text : ""));
@@ -472,8 +511,14 @@
     // 影片有自己的檔案網址：就是畫面上這部，直接下載，不列出網頁上其他影片
     const own = ownSources(current);
     if (own.length) return submit({ url: own[0], type: streamType(own[0]) });
+    const v = current;
     btn.classList.add("busy");
-    const found = await candidates(current);
+    const page = await singleVideoPage(v);
+    if (page) {
+      btn.classList.remove("busy");
+      return submit({ url: page, type: "page" });     // 檔名由 yt-dlp 取得的影片標題決定
+    }
+    const found = await candidates(v);
     btn.classList.remove("busy");
     const { mine, others, pages } = found;
     // 什麼都沒偵測到（例如 YouTube）→ 整頁交給 yt-dlp；這部影片只有一個來源 → 直接下載；其他 → 讓使用者選

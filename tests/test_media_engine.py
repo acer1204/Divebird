@@ -62,6 +62,19 @@ def hls_server(server, tmp_path):
     return server
 
 
+def test_single_video_pages():
+    """懸浮按鈕：影音網站的單一影片頁交給 yt-dlp；標籤、頻道、播放清單等影片清單頁不算。"""
+    from divebird.engine.media_engine import single_video_site
+
+    assert single_video_site("https://www.tiktok.com/@yyl.__/video/7708759951937899797?lang=zh-Hant-TW") == "TikTok"
+    assert single_video_site("https://www.youtube.com/shorts/el_Bw0HcbuI") == "Youtube"
+    assert single_video_site("https://www.youtube.com/watch?v=jNQXAC9IVRw") == "Youtube"
+    for url in ("https://www.tiktok.com/tag/%E8%B7%B3%E8%88%9E", "https://www.tiktok.com/@yyl.__",
+                "https://www.youtube.com/@NASA/videos", "https://example.com/watch/1",
+                "https://i.imgur.com/Q1B0UKR.png", "blob:https://www.tiktok.com/abc", ""):
+        assert single_video_site(url) == "", url
+
+
 def test_range_only_sites_are_downloaded_in_chunks(server, tmp_path):
     """Bilibili 的 CDN 不接受沒有 Range 的請求（HTTP 567）：從這些網站下載時，每個請求都要帶 Range。"""
     from divebird.engine.media_engine import _base_opts, needs_range_requests

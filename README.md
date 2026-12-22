@@ -148,6 +148,7 @@ cd Divebird
 
 - **懸浮按鈕**：把滑鼠移到影片上，按右上角的「下載此影片」。
   - 影片本身有檔案網址（例如影片牆、搜尋結果頁）：直接下載你指的那一部，並以影片卡片上的名稱存檔。
+  - 影音網站的單一影片頁（例如 TikTok 點開影片後，網址變成 `/@帳號/video/編號`），或縮圖連到這種頁面時：把那個網址交給 yt-dlp 解析，下載的就是正在播放或你指的那一部，不會混進預先載入的其他影片。
   - 串流播放器只偵測到一個來源：直接交給 Divebird 下載。
   - 偵測到多個來源：跳出選單讓你選。上方是這部影片的串流（HLS／DASH／MP4，或以 yt-dlp 解析整個網頁），網頁上其他影片的來源收在「此網頁的其他影音」。同一頁有多部串流影片時，依影片開始載入的時間推測；找不到時，先播放幾秒再按一次。
   - 沒偵測到影片檔或串流（例如 YouTube）：整個網頁交給 yt-dlp 解析，再於 Divebird 視窗中選擇畫質。
@@ -387,6 +388,7 @@ The extension needs the Divebird desktop app to be running. Click the Divebird i
 
 - **Floating button**: hover over a video and click "下載此影片" (Download this video) in the top-right corner.
   - If the video has its own file address (for example a video wall or search results), the video you point at is downloaded right away and saved under the name shown on its card.
+  - On a single-video page of a video site (for example TikTok after opening a video, when the address becomes `/@account/video/number`), or when a thumbnail links to such a page, that address goes to yt-dlp, so you get the video that is playing or that you point at, never one of the videos preloaded around it.
   - If a streaming player has only one source, it is sent to Divebird right away.
   - If several sources are found, a menu lets you choose. This video's streams (HLS / DASH / MP4, or let yt-dlp analyze the whole page) come first; sources of other videos on the page are folded under "此網頁的其他影音" (other media on this page). When a page has several streaming videos, Divebird matches them by the time each video started loading; if nothing matches, play the video for a few seconds and click again.
   - If no file or stream is detected (e.g. on YouTube), the whole page goes to yt-dlp and you choose the quality in the Divebird window.

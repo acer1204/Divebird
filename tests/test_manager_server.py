@@ -118,6 +118,15 @@ def test_api_server_security():
 
         r = requests.post(base + "/api/show", json={}, timeout=5)
         assert r.status_code == 200 and shown == [1]
+
+        # 懸浮按鈕查詢網址是不是影音網站的單一影片頁
+        page = "https://www.tiktok.com/@yyl.__/video/7708759951937899797?lang=zh-Hant-TW"
+        r = requests.get(base + "/api/page", params={"url": page}, headers=ext, timeout=10)
+        assert r.status_code == 200 and r.json()["single_video"] is True and r.json()["site"] == "TikTok"
+        r = requests.get(base + "/api/page", params={"url": "https://www.tiktok.com/tag/dance"}, headers=ext, timeout=10)
+        assert r.json()["single_video"] is False and r.json()["site"] is None
+        r = requests.get(base + "/api/page", params={"url": page}, headers={"Origin": "https://evil.example"}, timeout=5)
+        assert r.status_code == 403
     finally:
         api.stop()
     # 埠被佔用時 start() 回傳 False
