@@ -3,8 +3,10 @@
   if (window.__divebirdLoaded) return;
   window.__divebirdLoaded = true;
 
-  const MIN_W = 200;
-  const MIN_H = 110;
+  const MIN_W = 140;        // TikTok 標籤頁、影片牆的縮圖預覽約 150～190 px 寬
+  const MIN_H = 100;
+  const COMPACT_W = 300;    // 比這窄的影片只顯示圖示，少擋住網頁
+  const IDLE_MS = 2500;     // 滑鼠停著不動這麼久就收起按鈕，不擋住網頁本身的按鈕
   let enabled = true;
   let current = null;      // 目前按鈕所屬的 <video>
   let hideTimer = 0;
@@ -42,6 +44,8 @@
   .btn:hover { background: #1d4ed8; transform: translateY(-1px); }
   .btn svg { width: 17px; height: 17px; flex: none; }
   .btn.busy { opacity: .75; cursor: progress; }
+  .btn.compact { padding: 7px; gap: 0; }
+  .btn.compact span { display: none; }
   .menu { position: absolute; right: 0; top: calc(100% + 8px); width: 380px; max-width: 80vw;
           background: rgba(17, 24, 39, .97); border: 1px solid rgba(255,255,255,.08); border-radius: 12px;
           padding: 6px; box-shadow: 0 14px 40px rgba(0,0,0,.5); display: none;
@@ -147,13 +151,15 @@
     clearTimeout(hideTimer);
     if (current !== v) closeMenu();
     current = v;
+    btn.classList.toggle("compact", v.getBoundingClientRect().width < COMPACT_W);
     mount();
     place();
     if (!wrap.classList.contains("show")) wrap.classList.add("show");
   }
 
   function hide(force) {
-    if (!force && (menuOpen || btn.classList.contains("busy"))) return;
+    // 選單開著、正在送出、正在顯示結果時不收起（結果顯示完會自己收起）
+    if (!force && (menuOpen || btn.classList.contains("busy") || toast.classList.contains("show"))) return;
     wrap.classList.remove("show");
     closeMenu();
     current = null;
@@ -176,23 +182,14 @@
         clearTimeout(hideTimer);
         return;
       }
+      // 只在滑鼠於影片上移動時顯示；停著不動 IDLE_MS 後收起，再動一下就會出現
       const v = videoAt(e.clientX, e.clientY);
-      if (v) show(v);
-      else if (current) scheduleHide();
+      if (v) {
+        show(v);
+        scheduleHide(IDLE_MS);
+      } else if (current) scheduleHide();
     },
     { capture: true, passive: true }
-  );
-
-  document.addEventListener(
-    "play",
-    (e) => {
-      const v = e.target;
-      if (v instanceof HTMLVideoElement && usable(v)) {
-        show(v);
-        scheduleHide(3500);
-      }
-    },
-    true
   );
 
   addEventListener(

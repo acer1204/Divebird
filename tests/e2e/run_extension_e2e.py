@@ -55,6 +55,7 @@ PAGES = {
 <div style="display:flex;gap:12px">
   <a href="/clip/one"><video id=t1 data-file=ocean-wave data-playing=1 muted width=300 height=200></video></a>
   <a href="/clip/two"><video id=t2 data-file=city-night data-playing=1 muted width=300 height=200></video></a>
+  <a href="/clip/three"><video id=t3 data-file=forest-walk data-playing=1 muted width=180 height=240></video></a>
 </div>""" + _BLOB_PLAYERS + "</body>",
     "/grid.html": """<!doctype html><meta charset=utf-8><title>Dance Videos, Download The BEST Free Stock Video Footage</title>
 <body style="font-family:sans-serif;background:#f1f5f9;margin:40px">
@@ -408,8 +409,14 @@ def main():
             box = pg.locator(selector).bounding_box()
             pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
             pg.wait_for_timeout(600)
-            pg.mouse.click(box["x"] + box["width"] - 60, box["y"] + 28)
+            pg.mouse.click(box["x"] + box["width"] - 28, box["y"] + 28)    # 窄影片只有圖示按鈕，點靠右側
             pg.wait_for_timeout(2000)
+
+        def button_at(pg, selector, from_right):
+            """影片右上角距右緣 from_right 像素處是否為懸浮按鈕（closed shadow DOM：命中時回傳宿主元素）。"""
+            box = pg.locator(selector).bounding_box()
+            x, y = box["x"] + box["width"] - from_right, box["y"] + 28
+            return pg.evaluate(f"document.elementFromPoint({x}, {y})?.tagName === 'DIVEBIRD-UI'")
 
         def wait_task(url, timeout=10):
             deadline = time.time() + timeout
@@ -436,8 +443,32 @@ def main():
         page5 = ctx.new_page()
         page5.goto(site.url("/tag.html"))
         page5.wait_for_timeout(2500)
+        # 按鈕只在滑鼠於影片上移動時出現：影片自動播放不會跳出按鈕；滑鼠停著不動就收起，再動一下又出現
+        autoplay_hidden = not any(button_at(page5, s, 28) for s in ("#t1", "#t2", "#t3"))
+        box = page5.locator("#t1").bounding_box()
+        page5.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page5.wait_for_timeout(400)
+        hover_shown = button_at(page5, "#t1", 28) and button_at(page5, "#t1", 60)
+        page5.wait_for_timeout(3300)
+        idle_hidden = not button_at(page5, "#t1", 28)
+        page5.mouse.move(box["x"] + box["width"] / 2 + 6, box["y"] + box["height"] / 2 + 6)
+        page5.wait_for_timeout(400)
+        moved_shown = button_at(page5, "#t1", 28)
+        # 窄的縮圖（TikTok 標籤頁約 186 px 寬）也有按鈕，只顯示圖示
+        box = page5.locator("#t3").bounding_box()
+        page5.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page5.wait_for_timeout(400)
+        compact = button_at(page5, "#t3", 28) and not button_at(page5, "#t3", 80)
+        print("  懸浮按鈕：自動播放不顯示", autoplay_hidden, "｜滑鼠移上顯示", hover_shown,
+              "｜停住後收起", idle_hidden, "｜再動又顯示", moved_shown, "｜窄影片只顯示圖示", compact)
+        results["懸浮按鈕只在滑鼠移動時出現，停住後收起"] = (autoplay_hidden and hover_shown and idle_hidden
+                                                 and moved_shown and compact)
+        page5.mouse.move(5, 5)
+        page5.wait_for_timeout(1500)
         click_download(page5, "#t2")
-        card_ok = wait_task(site.url("/clip/two")) and site.url("/clip/one") not in task_urls()
+        click_download(page5, "#t3")
+        card_ok = (wait_task(site.url("/clip/two")) and wait_task(site.url("/clip/three"))
+                   and site.url("/clip/one") not in task_urls())
         print("  標籤頁：縮圖交給自己的影片頁", card_ok)
         results["類似 TikTok 標籤頁：縮圖用自己的影片頁"] = card_ok
 

@@ -146,7 +146,7 @@ cd Divebird
 
 ### 使用方式
 
-- **懸浮按鈕**：把滑鼠移到影片上，按右上角的「下載此影片」。
+- **懸浮按鈕**：把滑鼠移到影片上，按右上角的「下載此影片」。按鈕只在滑鼠移動時出現，滑鼠停著不動 2.5 秒就會收起，不會一直擋住網頁的按鈕；再動一下滑鼠就會再出現。較窄的影片（例如 TikTok 標籤頁的縮圖）只顯示下載圖示。
   - 影片本身有檔案網址（例如影片牆、搜尋結果頁）：直接下載你指的那一部，並以影片卡片上的名稱存檔。
   - 影音網站的單一影片頁（例如 TikTok 點開影片後，網址變成 `/@帳號/video/編號`），或縮圖連到這種頁面時：把那個網址交給 yt-dlp 解析，下載的就是正在播放或你指的那一部，不會混進預先載入的其他影片。
   - 串流播放器只偵測到一個來源：直接交給 Divebird 下載。
@@ -386,7 +386,7 @@ The extension needs the Divebird desktop app to be running. Click the Divebird i
 
 ### Usage
 
-- **Floating button**: hover over a video and click "下載此影片" (Download this video) in the top-right corner.
+- **Floating button**: hover over a video and click "下載此影片" (Download this video) in the top-right corner. The button appears only while the mouse moves and hides after the mouse rests for 2.5 seconds, so it does not keep covering the page's own buttons; move the mouse again to bring it back. Narrow videos (such as thumbnails on a TikTok tag page) show just the download icon.
   - If the video has its own file address (for example a video wall or search results), the video you point at is downloaded right away and saved under the name shown on its card.
   - On a single-video page of a video site (for example TikTok after opening a video, when the address becomes `/@account/video/number`), or when a thumbnail links to such a page, that address goes to yt-dlp, so you get the video that is playing or that you point at, never one of the videos preloaded around it.
   - If a streaming player has only one source, it is sent to Divebird right away.
