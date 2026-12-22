@@ -88,7 +88,25 @@ class _Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").lower()
         return host in (f"127.0.0.1:{self.api.port}", f"localhost:{self.api.port}")
 
+    def _read_body(self, length: int) -> bytes:
+        self._body_read = True
+        return self.rfile.read(length)
+
+    def _drain_body(self) -> None:
+        """回應前先讀掉還沒讀的請求內容：沒讀完就關閉連線時，Windows 會送出 RST，
+        客戶端常收不到 403／401 等錯誤回應，只看到「連線被中止」。"""
+        if getattr(self, "_body_read", False):
+            return
+        self._body_read = True
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return
+        if 0 < length <= MAX_BODY:
+            self.rfile.read(length)
+
     def _send(self, code: int, payload: dict) -> None:
+        self._drain_body()
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -155,7 +173,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(413, {"ok": False, "error": "payload too large"})
             return
         try:
-            data = json.loads(self.rfile.read(length) or b"{}")
+            data = json.loads(self._read_body(length) or b"{}")
             if not isinstance(data, dict):
                 raise ValueError
         except ValueError:
@@ -184,6 +202,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     # ---------------------------------------------------------------- MCP（AI 工具）
     def _mcp_error(self, code: int, message: str, extra_headers: dict | None = None) -> None:
+        self._drain_body()
         body = json.dumps({"jsonrpc": "2.0", "error": {"code": -32600, "message": message}},
                           ensure_ascii=False).encode("utf-8")
         self.send_response(code)
@@ -226,7 +245,7 @@ class _Handler(BaseHTTPRequestHandler):
         if length < 0 or length > MAX_MCP_BODY:
             self._mcp_error(413 if length > 0 else 400, "Invalid or too large request body")
             return
-        reply = mcp.handle(self.headers, self.rfile.read(length))
+        reply = mcp.handle(self.headers, self._read_body(length))
         if reply.body is None:
             self.send_response(reply.status)
             self.send_header("Content-Length", "0")
